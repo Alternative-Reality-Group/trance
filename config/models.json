@@ -1,0 +1,14 @@
+{
+  "routes": {
+    "fast": [{ "provider": "openai", "model": "gpt-6-luna", "options": { "effort": "none" } }],
+    "planner": [
+      { "provider": "openai", "model": "gpt-6.1-terra", "options": { "effort": "low" } },
+      { "provider": "openai", "model": "gpt-6.1-sol", "options": { "effort": "low" } }
+    ],
+    "author": [{ "provider": "openai", "model": "gpt-6-astra", "options": { "effort": "medium" } }],
+    "vision": [{ "provider": "openai", "model": "gpt-6.1-terra", "options": { "effort": "low" } }],
+    "transcribe": [{ "provider": "openai", "model": "gpt-4o-mini-transcribe" }],
+    "speak": [{ "provider": "openai", "model": "gpt-4o-mini-tts", "options": { "voice": "alloy" } }]
+  },
+  "limits": { "openai": 8 }
+}
