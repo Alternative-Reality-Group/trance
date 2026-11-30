@@ -8,3 +8,5 @@ web/dist/
 .env.*
 *.log
 web/dist-standalone/
+.build/
+.swiftpm/

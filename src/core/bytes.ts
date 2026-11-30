@@ -45,10 +45,11 @@ export function fromBase64(text: string): Uint8Array {
   return out.subarray(0, o);
 }
 
-const encoder = new TextEncoder();
-const decoder = new TextDecoder();
-export const utf8 = (text: string): Uint8Array => encoder.encode(text);
-export const fromUtf8 = (bytes: Uint8Array): string => decoder.decode(bytes);
+// Created on first use: on engines where these come from a prelude, it may not have run yet when this module loads.
+let encoder: TextEncoder | undefined;
+let decoder: TextDecoder | undefined;
+export const utf8 = (text: string): Uint8Array => (encoder ??= new TextEncoder()).encode(text);
+export const fromUtf8 = (bytes: Uint8Array): string => (decoder ??= new TextDecoder()).decode(bytes);
 
 const K = new Uint32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01,

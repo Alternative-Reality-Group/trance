@@ -2,9 +2,18 @@
   "//": "The portable core and the web platform, checked against Web Worker types only: no Node, no DOM.",
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "lib": ["ES2023", "WebWorker"],
-    "types": ["vite/client"],
+    "lib": [
+      "ES2023",
+      "WebWorker"
+    ],
+    "types": [
+      "vite/client"
+    ],
     "resolveJsonModule": true
   },
-  "include": ["src/core", "src/platforms/web"]
+  "include": [
+    "src/core",
+    "src/platforms/web",
+    "src/platforms/native"
+  ]
 }

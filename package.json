@@ -17,6 +17,15 @@
   ],
   "private": true,
   "type": "module",
+  "exports": {
+    ".": "./src/core/index.ts",
+    "./node": "./src/platforms/node/index.ts",
+    "./node/server": "./src/platforms/node/server.ts",
+    "./web": "./src/platforms/web/index.ts",
+    "./native": "./src/platforms/native/bridge.ts",
+    "./config/models.json": "./config/models.json",
+    "./package.json": "./package.json"
+  },
   "engines": {
     "node": ">=22.13"
   },
@@ -26,7 +35,8 @@
     "start": "tsx src/platforms/node/server.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.portable.json && tsc --noEmit -p web",
-    "bench": "tsx bench/concurrency.ts"
+    "bench": "tsx bench/concurrency.ts",
+    "build:native": "tsx scripts/build-native.ts"
   },
   "dependencies": {
     "@a2ui/react": "^0.15.0",
@@ -46,6 +56,7 @@
     "@types/react-dom": "^19.3.0",
     "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.3.0",
+    "esbuild": "0.28.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
