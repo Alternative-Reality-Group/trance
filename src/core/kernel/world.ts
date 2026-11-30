@@ -1,6 +1,4 @@
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { sha256Hex } from '../bytes';
 import type { EventLog } from './events';
 import { type DB, now } from './store';
 
@@ -15,30 +13,25 @@ export const BLOB_REF_SCHEMA = {
   required: ['blob', 'mime'],
 } as const;
 
-/** Content-addressed storage for images, audio and other binary results. */
+/** Content-addressed storage for images, audio and other binary results, kept in the database. */
 export class Blobs {
-  constructor(
-    private db: DB,
-    private dir: string,
-  ) {
-    mkdirSync(dir, { recursive: true });
-  }
+  constructor(private db: DB) {}
 
-  put(data: Buffer, mime: string): BlobRef {
-    const hash = createHash('sha256').update(data).digest('hex');
-    const path = join(this.dir, hash);
-    if (!existsSync(path)) writeFileSync(path, data);
+  put(data: Uint8Array, mime: string): BlobRef {
+    const hash = sha256Hex(data);
     this.db
-      .prepare(`INSERT OR IGNORE INTO blobs (hash, mime, size, created_at) VALUES (?, ?, ?, ?)`)
-      .run(hash, mime, data.length, now());
+      .prepare(`INSERT OR IGNORE INTO blobs (hash, mime, size, created_at, data) VALUES (?, ?, ?, ?, ?)`)
+      .run(hash, mime, data.length, now(), new Uint8Array(data));
     return { blob: hash, mime };
   }
 
-  get(hash: string): { data: Buffer; mime: string } | undefined {
+  get(hash: string): { data: Uint8Array; mime: string } | undefined {
     if (!/^[0-9a-f]{64}$/.test(hash)) return undefined;
-    const row = this.db.prepare(`SELECT mime FROM blobs WHERE hash = ?`).get(hash) as { mime: string } | undefined;
-    if (!row) return undefined;
-    return { data: readFileSync(join(this.dir, hash)), mime: row.mime };
+    const row = this.db.prepare(`SELECT mime, data FROM blobs WHERE hash = ?`).get(hash) as
+      | { mime: string; data: Uint8Array | null }
+      | undefined;
+    if (!row?.data) return undefined;
+    return { data: new Uint8Array(row.data), mime: row.mime };
   }
 }
 
@@ -97,7 +90,7 @@ export class Facts {
 export type SensorKind = 'camera' | 'screen';
 
 export interface SensorFrame {
-  data: Buffer;
+  data: Uint8Array;
   mime: string;
 }
 

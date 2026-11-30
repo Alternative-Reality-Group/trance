@@ -1,9 +1,8 @@
-import { randomUUID } from 'node:crypto';
 import type { EventLog } from './events';
 import type { Policy, Verdict } from './policy';
 import type { Registry } from './registry';
 import { type DB, now } from './store';
-import { Cancelled, Semaphore, abortable, withTimeout } from './util';
+import { Cancelled, Semaphore, abortable, randomId, withTimeout } from './util';
 
 /**
  * One step of a plan. `in` may contain `{"$ref": "nodeId.path"}` anywhere a
@@ -163,7 +162,7 @@ export class Scheduler<S = unknown> {
 
   /** Start an empty plan that will be filled in as the planner produces steps. */
   open(intent: string, mode: Mode = 'concurrent', opts: { background?: boolean } = {}): PlanRun {
-    const run = new PlanRun(randomUUID(), intent, mode, this);
+    const run = new PlanRun(randomId(), intent, mode, this);
     this.db
       .prepare(`INSERT INTO plans (id, intent, mode, status, created_at) VALUES (?, ?, ?, 'running', ?)`)
       .run(run.id, intent, mode, now());

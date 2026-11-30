@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { loadGenerated, registerAuthoring } from '../src/capabilities/authoring';
-import { registerCore } from '../src/capabilities/core';
-import { type TextInput, mockProvider } from '../src/kernel/models';
-import { runSandboxed } from '../src/kernel/sandbox';
-import { surfaceMessages, surfaceStyles } from '../src/kernel/surfaces';
-import { sleep } from '../src/kernel/util';
-import { Session } from '../src/session';
+import { loadGenerated, registerAuthoring } from '../src/core/capabilities/authoring';
+import { registerCore } from '../src/core/capabilities/core';
+import { type TextInput, mockProvider } from '../src/core/kernel/models';
+import { runSandboxed } from '../src/core/kernel/sandbox';
+import { surfaceMessages, surfaceStyles } from '../src/core/kernel/surfaces';
+import { sleep } from '../src/core/kernel/util';
+import { Session } from '../src/core/session';
 import { boot, manifest, tempDb } from './helpers';
 
 const schema = (props: Record<string, unknown>, required = Object.keys(props)) => ({

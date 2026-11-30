@@ -73,3 +73,47 @@ export const sleep = (ms: number, signal?: AbortSignal) =>
     const t = setTimeout(resolve, ms);
     signal?.addEventListener('abort', () => (clearTimeout(t), reject(new Cancelled())), { once: true });
   });
+
+/** Milliseconds since the epoch, with sub-millisecond precision where the platform has it. */
+export function now(): number {
+  const p = (globalThis as { performance?: { timeOrigin?: number; now(): number } }).performance;
+  return p?.timeOrigin ? p.timeOrigin + p.now() : Date.now();
+}
+
+/**
+ * A random UUID (version 4). Uses only `crypto.getRandomValues`, which every
+ * platform has, unlike `crypto.randomUUID`, which needs a secure context.
+ */
+export function randomId(): string {
+  const b = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(b);
+  b[6] = (b[6]! & 0x0f) | 0x40;
+  b[8] = (b[8]! & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+/** A signal that aborts when any of the given signals does (`AbortSignal.any`, which not every platform has). */
+export function anySignal(signals: Array<AbortSignal | undefined>): AbortSignal {
+  const controller = new AbortController();
+  for (const s of signals) {
+    if (!s) continue;
+    if (s.aborted) {
+      controller.abort(s.reason);
+      break;
+    }
+    s.addEventListener('abort', () => controller.abort(s.reason), { once: true });
+  }
+  return controller.signal;
+}
+
+/** A signal that aborts after `ms` (`AbortSignal.timeout`, which not every platform has). */
+export function timeoutSignal(ms: number): AbortSignal {
+  const controller = new AbortController();
+  const t = setTimeout(() => controller.abort(new Error(`timed out after ${ms} ms`)), ms);
+  (t as { unref?: () => void }).unref?.();
+  return controller.signal;
+}
+
+/** A deep copy of JSON data. Everything the runtime stores is JSON. */
+export const jsonClone = <T>(value: T): T => (value === undefined ? value : JSON.parse(JSON.stringify(value)));

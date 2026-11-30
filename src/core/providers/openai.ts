@@ -1,3 +1,4 @@
+import { toBase64 } from '../bytes';
 import type { AudioInput, ModelRequest, ModelResult, Provider, Role, SpeakInput, TextInput } from '../kernel/models';
 
 const EXT: Record<string, string> = {
@@ -15,10 +16,10 @@ const EXT: Record<string, string> = {
  * like this plus a line in config/models.json.
  */
 export function openaiProvider(opts: { apiKey?: () => string | undefined; baseUrl?: string } = {}): Provider {
-  const base = opts.baseUrl ?? 'https://api.openai.com/v1';
+  const base = (opts.baseUrl ?? 'https://api.openai.com/v1').replace(/\/+$/, '');
   // The key is looked up on every call so it can be supplied while running.
   const headers = () => {
-    const key = opts.apiKey?.() ?? process.env.OPENAI_API_KEY;
+    const key = opts.apiKey?.();
     if (!key) throw new Error('No OpenAI API key has been set up yet.');
     return { Authorization: `Bearer ${key}` };
   };
@@ -40,7 +41,7 @@ export function openaiProvider(opts: { apiKey?: () => string | undefined; baseUr
     for (const img of input.images ?? []) {
       content.push({
         type: 'input_image',
-        image_url: `data:${img.mime};base64,${img.data.toString('base64')}`,
+        image_url: `data:${img.mime};base64,${toBase64(img.data)}`,
       });
     }
     const body: Record<string, unknown> = {
@@ -83,7 +84,10 @@ export function openaiProvider(opts: { apiKey?: () => string | undefined; baseUr
     };
     const decoder = new TextDecoder();
     let buffer = '';
-    for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+    const reader = res.body!.getReader();
+    for (;;) {
+      const { done, value: chunk } = await reader.read();
+      if (done) break;
       buffer += decoder.decode(chunk, { stream: true });
       let end: number;
       while ((end = buffer.search(/\r?\n\r?\n/)) >= 0) {
@@ -128,7 +132,7 @@ export function openaiProvider(opts: { apiKey?: () => string | undefined; baseUr
       signal: req.signal,
     });
     if (!res.ok) await fail(res);
-    return { output: { audio: Buffer.from(await res.arrayBuffer()), mime: 'audio/mpeg' } };
+    return { output: { audio: new Uint8Array(await res.arrayBuffer()), mime: 'audio/mpeg' } };
   }
 
   return {

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { registerCore } from '../src/capabilities/core';
-import { mockProvider } from '../src/kernel/models';
-import type { TextInput } from '../src/kernel/models';
-import { SurfaceError } from '../src/kernel/surfaces';
-import { sleep } from '../src/kernel/util';
-import { Session } from '../src/session';
+import { registerCore } from '../src/core/capabilities/core';
+import { mockProvider } from '../src/core/kernel/models';
+import type { TextInput } from '../src/core/kernel/models';
+import { SurfaceError } from '../src/core/kernel/surfaces';
+import { sleep } from '../src/core/kernel/util';
+import { Session } from '../src/core/session';
 import { boot, tempDb } from './helpers';
 
 const notepad = {
@@ -199,13 +199,13 @@ describe('session', () => {
     expect(heard.data).toEqual({ text: 'show me a pad', source: 'voice' });
     const spoken = rt.log.query({ type: 'speech.ready' });
     expect(spoken).toHaveLength(1);
-    expect(rt.blobs.get(spoken[0]!.data.audio.blob)!.data.toString()).toBe('fake-audio');
+    expect(Buffer.from(rt.blobs.get(spoken[0]!.data.audio.blob)!.data).toString()).toBe('fake-audio');
   });
 });
 
 describe('access from other devices', () => {
   it('lets the local machine in, and anyone else only with the access key', async () => {
-    const { startServer } = await import('../src/server');
+    const { startServer } = await import('../src/platforms/node/server');
     const s = await startServer({ dbPath: tempDb(), port: 0, providers: [], models: { routes: {} }, accessKey: 'sesame' });
     const base = `http://127.0.0.1:${s.port}`;
     const remote = { 'x-forwarded-for': '203.0.113.9' };
@@ -234,7 +234,7 @@ describe('access from other devices', () => {
   });
 
   it('refuses web pages on other sites, including through DNS rebinding', async () => {
-    const { startServer } = await import('../src/server');
+    const { startServer } = await import('../src/platforms/node/server');
     const s = await startServer({ dbPath: tempDb(), port: 0, providers: [], models: { routes: {} }, accessKey: 'sesame' });
     const base = `http://127.0.0.1:${s.port}`;
     try {
@@ -267,7 +267,7 @@ describe('access from other devices', () => {
   });
 
   it('can require the key from this machine too', async () => {
-    const { startServer } = await import('../src/server');
+    const { startServer } = await import('../src/platforms/node/server');
     const s = await startServer({ dbPath: tempDb(), port: 0, providers: [], models: { routes: {} }, accessKey: 'sesame', requireKey: true });
     try {
       expect((await fetch(`http://127.0.0.1:${s.port}/blob/none`)).status).toBe(401);
@@ -277,7 +277,7 @@ describe('access from other devices', () => {
   });
 
   it('sends security headers, refuses writes, and survives odd paths', async () => {
-    const { startServer } = await import('../src/server');
+    const { startServer } = await import('../src/platforms/node/server');
     const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
     const { join } = await import('node:path');
     const { tmpdir } = await import('node:os');

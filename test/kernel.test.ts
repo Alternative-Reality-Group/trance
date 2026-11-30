@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { planMetrics } from '../src/kernel/metrics';
-import { mockProvider } from '../src/kernel/models';
-import { PlanError } from '../src/kernel/scheduler';
-import { sleep } from '../src/kernel/util';
+import { planMetrics } from '../src/core/kernel/metrics';
+import { mockProvider } from '../src/core/kernel/models';
+import { PlanError } from '../src/core/kernel/scheduler';
+import { sleep } from '../src/core/kernel/util';
 import { boot, manifest, registerBasics } from './helpers';
 
 describe('event log', () => {

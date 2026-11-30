@@ -23,7 +23,11 @@ using. Trance brings that back, with an AI doing the parts HyperTalk used to dem
 
 ## Quick start
 
-Requires **Node 22 or later** and an API key for an OpenAI-compatible model provider.
+Trance runs wherever JavaScript does. The two reference platforms are a **Node server** (used from any
+browser or phone on your network) and a **standalone browser build** that runs the entire runtime inside a
+browser tab, with no server at all. See [Run it anywhere](#run-it-anywhere).
+
+Requires **Node 22.13 or later** and an API key for an OpenAI-compatible model provider.
 
 ```bash
 git clone https://github.com/Alternative-Reality-Group/trance.git
@@ -46,6 +50,18 @@ interface; it is then kept in `data/secrets.json`, readable only by the user run
 
 Everything Trance remembers is in `data/`. Delete that folder to start from nothing.
 
+### In the browser, with no server
+
+```bash
+npm run build:standalone        # writes web/dist-standalone
+```
+
+Serve `web/dist-standalone` from any static host (or `npx vite preview web --mode standalone`). The runtime
+runs in a Web Worker, keeps its data in the browser's origin-private file system, calls the model
+provider directly from the browser, and runs generated code in QuickJS compiled to WebAssembly. If the
+page is served with a Content Security Policy, it needs `'wasm-unsafe-eval'` in `script-src`, and
+`connect-src` must allow the model provider and any hosts generated capabilities declare.
+
 ### From a phone
 
 The interface works on phone screens. The runtime stays on a computer or server; the phone is a client.
@@ -64,6 +80,7 @@ The interface works on phone screens. The runtime stays on a computer or server;
 | `OPENAI_API_KEY` | none | Key for the model provider. Can also be entered in the interface. |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Any OpenAI-compatible endpoint, including local model servers. |
 | `TRANCE_MODELS` | `config/models.json` | Which model does which job (see below). |
+| `TRANCE_DB` | `data/trance.db` | Where the Node platform keeps its database. |
 | `PORT` | `4747` | Port to listen on. |
 | `HOST` | `127.0.0.1` | Address to listen on. `0.0.0.0` accepts connections from your network (the access key is still required). |
 | `ACCESS_KEY` | random per start | The key other devices sign in with. Set it to keep it the same across restarts. |
@@ -104,6 +121,26 @@ no route simply isn't available (for example, no `speak` route means no spoken r
   memory, stack and time limit. It sees nothing except what it declared: HTTPS to declared public hosts,
   its own key-value store, and (if declared) the surfaces and the capability list.
 
+## Run it anywhere
+
+The runtime is split into a **portable core** and **platforms**:
+
+- `src/core` uses only web-standard JavaScript (`fetch`, `TextEncoder`, `crypto.getRandomValues`, timers,
+  WebAssembly for the default sandbox). A test fails if it imports anything from Node, and it is
+  typechecked against Web Worker types only, with no Node and no DOM.
+- A **platform** gives the core a SQLite database and, optionally, a network egress, a secret store and
+  a sandbox engine. That is the whole `Platform` contract in `src/core/platform.ts`.
+- Interfaces talk to a runtime through one **client protocol** of JSON messages, over any transport: a
+  WebSocket to a server, `postMessage` to a worker, a native bridge on a phone.
+
+| Platform | Where | Storage | Network egress | Sandbox |
+|---|---|---|---|---|
+| Node (`src/platforms/node`) | Servers, desktop shells, command line | `node:sqlite` | HTTPS with private-address checks as each connection is made | QuickJS (WebAssembly) |
+| Web (`src/platforms/web`) | Any modern browser, in a Web Worker | SQLite (WebAssembly) on OPFS | `fetch` | QuickJS (WebAssembly) |
+
+Porting to another client (iOS, Android, an edge runtime, embedding in another product) means writing a
+platform and, optionally, a native renderer, not porting the runtime. See [docs/porting.md](docs/porting.md).
+
 The full design, including what is planned, is in [docs/architecture.md](docs/architecture.md). How to
 write a built-in capability, and what generated ones may do, is in
 [docs/capabilities.md](docs/capabilities.md).
@@ -116,17 +153,21 @@ npm run typecheck
 npm run bench       # sequential versus concurrent execution of the same plans
 npx tsx scripts/try.ts "first request" "second request"     # drive it from the terminal, live models
 npx tsx scripts/e2e.ts <spoken-request.wav> <output-dir>     # real browser, live models (needs Playwright)
+npm run build:standalone && npx tsx scripts/standalone-e2e.ts  # runtime in the browser, simulated models (needs Playwright)
 ```
 
 For the interface with hot reload, run `npm start` in one terminal and `npx vite web` in another.
 
 | Path | What it is |
 |---|---|
-| `src/kernel` | Event log, store, capability registry, policy gate, scheduler, model router, surfaces, triggers, sandbox, world model |
-| `src/capabilities` | Capabilities that ship with the runtime, including the one that writes new ones |
-| `src/providers` | Model providers (one OpenAI-compatible provider today) |
-| `src/planner.ts`, `src/session.ts` | Turning requests into plans; the conversation loop |
-| `src/server.ts` | HTTP and WebSocket server, access control |
+| `src/core/kernel` | Event log, store, capability registry, policy gate, scheduler, model router, surfaces, triggers, sandbox, network policy |
+| `src/core/capabilities` | Capabilities that ship with the runtime, including the one that writes new ones |
+| `src/core/providers` | Model providers (one OpenAI-compatible provider today) |
+| `src/core/planner.ts`, `session.ts` | Turning requests into plans; the conversation loop |
+| `src/core/host.ts` | The client protocol: serves an interface over any transport |
+| `src/core/platform.ts` | The `Platform` contract |
+| `src/platforms/node` | Node platform and the HTTP/WebSocket server with access control |
+| `src/platforms/web` | Web platform and the Web Worker entry point |
 | `web` | The interface: renders surfaces, shows live plans, owns microphone and camera |
 | `test` | Unit and integration tests |
 
@@ -146,7 +187,7 @@ For the interface with hot reload, run `npm start` in one terminal and `npx vite
 
 1. Cut the seams between the runtime and hosts: agent messages, an embeddable renderer, more model
    providers.
-2. Ports of the runtime to the browser and to native mobile and desktop, so every device runs its own.
+2. Native platforms for iOS and Android (the browser port is done), and native A2UI renderers.
 3. Applications as the unit you save, run, share and delete.
 4. A theme service, so looks change through design tokens rather than raw styles.
 5. Components with full contracts (behaviour, events, data, dependencies, presentation), installable

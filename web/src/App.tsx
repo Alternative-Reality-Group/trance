@@ -3,6 +3,7 @@ import { MessageProcessor } from '@a2ui/web_core/v0_9';
 import { basicCatalog } from '@a2ui/web_core/v0_9/basic_catalog';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { type Activity, type Ev, initialActivity, reduce } from './activity';
+import { type Connection, MODE, connect as openConnection } from './connection';
 import { captureFrame, useCamera, useMicrophone, useSpeechQueue } from './media';
 
 type Send = (msg: unknown) => void;
@@ -18,9 +19,10 @@ function useRuntime() {
   const [styles, setStyles] = useState<Record<string, SurfaceStyles>>({});
   const [voice, setVoice] = useState(false);
   const [keySetup, setKeySetup] = useState<{ needed: boolean; message?: string; checking?: boolean }>({ needed: false });
-  const wsRef = useRef<WebSocket | null>(null);
+  const [fatal, setFatal] = useState<string | null>(null);
+  const connRef = useRef<Connection | null>(null);
   const handlers = useRef<{ onSensor?: (m: any) => void; onSpeech?: (e: Ev) => void }>({});
-  const send: Send = useCallback((msg) => wsRef.current?.send(JSON.stringify(msg)), []);
+  const send: Send = useCallback((msg) => connRef.current?.send(msg), []);
 
   useEffect(() => {
     let closed = false;
@@ -57,74 +59,75 @@ function useRuntime() {
       }
     };
 
-    const connect = () => {
-      const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-      wsRef.current = ws;
-      ws.onopen = () => setConnected(true);
-      ws.onclose = () => {
-        setConnected(false);
-        if (!closed) retry = setTimeout(connect, 1000);
-      };
-      ws.onmessage = (raw) => {
-        const msg = JSON.parse(raw.data);
-        if (msg.type === 'hello') {
-          current?.dispose();
-          const p = new MessageProcessor([basicCatalog], (a) =>
-            send({ type: 'action', name: a.name, context: a.context, surfaceId: a.surfaceId }),
-          );
-          watch(p);
-          current = p;
-          const t: Record<string, string> = {};
-          const st: Record<string, SurfaceStyles> = {};
-          for (const s of msg.surfaces) {
-            t[s.id] = s.title;
-            if (s.styles) st[s.id] = s.styles;
-            apply(p, s.messages);
-          }
-          setTitles(t);
-          setStyles(st);
-          setProcessor(p);
-          setVoice(msg.voice);
-          setKeySetup({ needed: !!msg.needsKey });
-          dispatch({ type: 'reset', events: msg.events, approvals: msg.approvals });
-        } else if (msg.type === 'event') {
-          const e: Ev = msg.event;
-          if (e.type.startsWith('surface.') && current && e.data.messages) {
-            apply(current, e.data.messages);
-            setTitles((t) => {
-              const next = { ...t };
+    const onMessage = (msg: any) => {
+      if (msg.type === 'hello') {
+        current?.dispose();
+        const p = new MessageProcessor([basicCatalog], (a) =>
+          send({ type: 'action', name: a.name, context: a.context, surfaceId: a.surfaceId }),
+        );
+        watch(p);
+        current = p;
+        const t: Record<string, string> = {};
+        const st: Record<string, SurfaceStyles> = {};
+        for (const s of msg.surfaces) {
+          t[s.id] = s.title;
+          if (s.styles) st[s.id] = s.styles;
+          apply(p, s.messages);
+        }
+        setTitles(t);
+        setStyles(st);
+        setProcessor(p);
+        setVoice(msg.voice);
+        setKeySetup({ needed: !!msg.needsKey });
+        dispatch({ type: 'reset', events: msg.events, approvals: msg.approvals });
+      } else if (msg.type === 'event') {
+        const e: Ev = msg.event;
+        if (e.type.startsWith('surface.') && current && e.data.messages) {
+          apply(current, e.data.messages);
+          setTitles((t) => {
+            const next = { ...t };
+            if (e.type === 'surface.removed') delete next[e.data.surfaceId];
+            else next[e.data.surfaceId] = e.data.title;
+            return next;
+          });
+          if (e.type === 'surface.removed' || e.data.styles) {
+            setStyles((st) => {
+              const next = { ...st };
               if (e.type === 'surface.removed') delete next[e.data.surfaceId];
-              else next[e.data.surfaceId] = e.data.title;
+              else next[e.data.surfaceId] = e.data.styles;
               return next;
             });
-            if (e.type === 'surface.removed' || e.data.styles) {
-              setStyles((st) => {
-                const next = { ...st };
-                if (e.type === 'surface.removed') delete next[e.data.surfaceId];
-                else next[e.data.surfaceId] = e.data.styles;
-                return next;
-              });
-            }
           }
-          if (e.type === 'speech.ready') handlers.current.onSpeech?.(e);
-          if (e.type === 'voice.changed') setVoice(e.data.on);
-          dispatch({ type: 'event', event: e });
-        } else if (msg.type === 'provider_key.result') {
-          setKeySetup(msg.ok ? { needed: false } : { needed: true, message: msg.message });
-        } else if (msg.type === 'sensor.request') {
-          handlers.current.onSensor?.(msg);
         }
-      };
+        if (e.type === 'speech.ready') handlers.current.onSpeech?.(e);
+        if (e.type === 'voice.changed') setVoice(e.data.on);
+        dispatch({ type: 'event', event: e });
+      } else if (msg.type === 'provider_key.result') {
+        setKeySetup(msg.ok ? { needed: false } : { needed: true, message: msg.message });
+      } else if (msg.type === 'sensor.request') {
+        handlers.current.onSensor?.(msg);
+      }
+    };
+    const connect = () => {
+      connRef.current = openConnection({
+        onOpen: () => setConnected(true),
+        onMessage,
+        onClose: (why) => {
+          setConnected(false);
+          if (why) return setFatal(why);
+          if (!closed) retry = setTimeout(connect, 1000);
+        },
+      });
     };
     connect();
     return () => {
       closed = true;
       clearTimeout(retry);
-      wsRef.current?.close();
+      connRef.current?.close();
     };
   }, [send]);
 
-  return { activity, connected, processor, titles, styles, voice, send, handlers, keySetup, setKeySetup };
+  return { activity, connected, fatal, processor, titles, styles, voice, send, handlers, keySetup, setKeySetup };
 }
 
 const cssName = (key: string) => key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
@@ -313,7 +316,7 @@ function Rail({ activity, send, open, onClose }: { activity: Activity; send: Sen
 }
 
 export function App() {
-  const { activity, connected, processor, titles, styles, voice, send, handlers, keySetup, setKeySetup } = useRuntime();
+  const { activity, connected, fatal, processor, titles, styles, voice, send, handlers, keySetup, setKeySetup } = useRuntime();
   const [providerKey, setProviderKey] = useState('');
   const [text, setText] = useState('');
   const [sheet, setSheet] = useState(false);
@@ -324,7 +327,7 @@ export function App() {
     onAudio: (data, mime) => send({ type: 'audio', data, mime }),
   });
 
-  handlers.current.onSpeech = (e) => speech.play(`/blob/${e.data.audio.blob}`);
+  handlers.current.onSpeech = (e) => speech.play(e.data.audio.url ?? `/blob/${e.data.audio.blob}`);
   handlers.current.onSensor = async (m) => {
     try {
       if (m.sensor !== 'camera') throw new Error(`the ${m.sensor} is not available in this interface`);
@@ -349,6 +352,15 @@ export function App() {
     setText('');
   };
 
+  if (fatal) {
+    return (
+      <div className="setup">
+        <h1>Trance could not start</h1>
+        <p className="bad">{fatal}</p>
+      </div>
+    );
+  }
+
   if (keySetup.needed) {
     return (
       <form
@@ -362,8 +374,11 @@ export function App() {
       >
         <h1>One-time setup</h1>
         <p>
-          This environment uses OpenAI models for understanding speech, planning and vision. Enter an OpenAI API key
-          to connect it. The key is stored only on the server running this environment and is never shown again.
+          Trance uses OpenAI-compatible models for understanding speech, planning and vision. Enter an API key to
+          connect it.{' '}
+          {MODE === 'local'
+            ? 'The key is stored only in this browser, for this site, and is sent only to the model provider.'
+            : 'The key is stored only on the computer running Trance and is never shown again.'}
         </p>
         <label htmlFor="provider-key">OpenAI API key</label>
         <input

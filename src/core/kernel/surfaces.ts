@@ -1,7 +1,12 @@
-import { MessageProcessor } from '@a2ui/web_core/v0_9';
-import { basicCatalog } from '@a2ui/web_core/v0_9/basic_catalog';
+import { Catalog, MessageProcessor } from '@a2ui/web_core/v0_9';
+import {
+  AudioPlayerApi, BasicCatalogThemeSchema, ButtonApi, CardApi, CheckBoxApi, ChoicePickerApi, ColumnApi, DateTimeInputApi,
+  DividerApi, IconApi, ImageApi, ListApi, ModalApi, RowApi, SliderApi, TabsApi, TextApi, TextFieldApi, V09_SPEC_FUNCTIONS,
+  VideoApi,
+} from '@a2ui/web_core/v0_9/basic_catalog';
 import type { EventInput } from './events';
 import { type DB, now } from './store';
+import { jsonClone } from './util';
 
 /**
  * One A2UI component: `{ id, component, ...properties }`. A component may also
@@ -43,7 +48,22 @@ export interface SurfaceAccess {
 export class SurfaceError extends Error {}
 
 const VERSION = 'v0.9' as const;
-const CATALOG_ID = basicCatalog.id;
+const CATALOG_ID = 'https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json';
+
+/**
+ * A2UI's basic catalog, built from its plain component definitions rather than
+ * from `basicCatalog`, whose components are web components and need a DOM.
+ * The runtime only validates surfaces; drawing them is the interface's job.
+ * This keeps the core loadable where there is no DOM: workers, servers, phones.
+ */
+const basicCatalog = new Catalog(
+  CATALOG_ID,
+  '0.9',
+  [TextApi, ImageApi, IconApi, VideoApi, AudioPlayerApi, RowApi, ColumnApi, ListApi, CardApi, TabsApi, ModalApi, DividerApi,
+    ButtonApi, TextFieldApi, CheckBoxApi, ChoicePickerApi, SliderApi, DateTimeInputApi] as any,
+  V09_SPEC_FUNCTIONS as any,
+  { themeSchema: BasicCatalogThemeSchema } as any,
+);
 const KNOWN = new Set<string>(basicCatalog.components.keys());
 
 /** The style properties a panel or component may set. Anything else is refused. */
@@ -136,7 +156,7 @@ function overlay(under: Backend): Backend {
   return {
     get: (id) => (changed.has(id) ? (changed.get(id) ?? undefined) : under.get(id)),
     ids: () => [...new Set([...under.ids(), ...changed.keys()])].filter((id) => changed.get(id) !== null),
-    put: (s) => void changed.set(s.id, structuredClone(s)),
+    put: (s) => void changed.set(s.id, jsonClone(s)),
     delete: (id) => void changed.set(id, null),
   };
 }
@@ -149,7 +169,7 @@ function setAtPath(root: Record<string, unknown>, path: string, value: unknown):
     }
     return value as Record<string, unknown>;
   }
-  const copy = structuredClone(root);
+  const copy = jsonClone(root);
   let cur: any = copy;
   for (const k of keys.slice(0, -1)) {
     if (typeof cur[k] !== 'object' || cur[k] === null) cur[k] = {};

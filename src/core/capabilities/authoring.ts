@@ -144,6 +144,8 @@ function sandboxed(rt: Runtime, name: string, bundle: Bundle): CapImpl<Services>
   return async (input, ctx) => {
     const { output, logs } = await runSandboxed(bundle.code, input, {
       grants: grantsFor(rt, name, bundle),
+      egress: rt.egress,
+      runner: rt.sandbox,
       timeoutMs: 20_000,
       signal: ctx.signal,
     });
@@ -305,7 +307,15 @@ const create: CapImpl<Services> = async (input, ctx) => {
           if (badInput) throw new Error(`${label}: its input does not match the input schema: ${badInput}`);
           let output: unknown;
           try {
-            output = (await runSandboxed(bundle.code, test.input, { grants, timeoutMs: 20_000, signal: ctx.signal })).output;
+            output = (
+              await runSandboxed(bundle.code, test.input, {
+                grants,
+                egress: rt.egress,
+                runner: rt.sandbox,
+                timeoutMs: 20_000,
+                signal: ctx.signal,
+              })
+            ).output;
           } catch (e) {
             throw new Error(`${label}: the code failed: ${(e as Error).message}`);
           }
@@ -322,7 +332,9 @@ const create: CapImpl<Services> = async (input, ctx) => {
           if (test.check) {
             let ok: unknown;
             try {
-              ok = (await runSandboxed('', test.input, { timeoutMs: 2000, expression: { source: test.check, output } })).output;
+              ok = (
+                await runSandboxed('', test.input, { runner: rt.sandbox, timeoutMs: 2000, expression: { source: test.check, output } })
+              ).output;
             } catch (e) {
               throw new Error(`${label}: the check itself failed to run: ${(e as Error).message}`);
             }

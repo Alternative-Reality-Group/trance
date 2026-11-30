@@ -1,6 +1,6 @@
-import { randomUUID } from 'node:crypto';
 import type { Event, EventLog } from './events';
 import { type DB, now } from './store';
+import { randomId } from './util';
 
 /**
  * A standing instruction: run one capability with a fixed input whenever
@@ -85,7 +85,7 @@ export class Triggers {
     }
     if (!on.length && !input.everyMs) throw new TriggerError('a trigger needs events to listen to, an interval, or both');
     const spec: TriggerSpec = {
-      id: input.id ?? `trg_${randomUUID().slice(0, 8)}`,
+      id: input.id ?? `trg_${randomId().slice(0, 8)}`,
       cap: input.cap,
       input: input.input ?? {},
       on,

@@ -35,7 +35,7 @@ export class Session {
   }
 
   /** Speech arrives as audio; everything after transcription is the same as typing. */
-  async audio(data: Buffer, mime: string): Promise<void> {
+  async audio(data: Uint8Array, mime: string): Promise<void> {
     const heard = this.rt.log.append({ type: 'listening.transcribing', data: { bytes: data.length } });
     try {
       const input: AudioInput = { audio: data, mime };
@@ -168,7 +168,7 @@ export class Session {
     try {
       const input: SpeakInput = { text };
       const res = await this.rt.models.call('speak', { input });
-      const { audio, mime } = res.output as { audio: Buffer; mime: string };
+      const { audio, mime } = res.output as { audio: Uint8Array; mime: string };
       this.rt.log.append({ type: 'speech.ready', data: { text, audio: this.rt.blobs.put(audio, mime) } });
     } catch (e) {
       this.rt.log.append({ type: 'error', data: { message: `speech failed: ${(e as Error).message}` } });

@@ -1,20 +1,16 @@
-import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { readFileSync, statSync } from 'node:fs';
 import { type IncomingMessage, type Server, createServer } from 'node:http';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type WebSocket, WebSocketServer } from 'ws';
-import { loadGenerated, registerAuthoring } from './capabilities/authoring';
-import { registerCore } from './capabilities/core';
-import type { Event } from './kernel/events';
-import type { Provider, RouterConfig } from './kernel/models';
-import { type Runtime, createRuntime } from './kernel/runtime';
-import { surfaceMessages, surfaceStyles } from './kernel/surfaces';
-import type { SensorFrame, SensorKind } from './kernel/world';
-import { openaiProvider } from './providers/openai';
-import { Session } from './session';
+import { type Transport, createTrance } from '../../core/host';
+import type { Provider, RouterConfig } from '../../core/kernel/models';
+import type { Runtime } from '../../core/kernel/runtime';
+import type { Session } from '../../core/session';
+import { nodePlatform } from './index';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript',
@@ -23,9 +19,6 @@ const TYPES: Record<string, string> = {
   '.json': 'application/json',
   '.woff2': 'font/woff2',
 };
-
-/** Events the interface has no use for, or that are too large to send. */
-const PRIVATE = new Set(['planner.done', 'surface.edited']);
 
 /**
  * The interface loads nothing from anywhere else. Surfaces are written by
@@ -94,25 +87,14 @@ export interface Running {
 }
 
 export async function startServer(opts: ServerOptions = {}): Promise<Running> {
-  const dbPath = opts.dbPath ?? join(ROOT, 'data', 'env.db');
-  mkdirSync(dirname(dbPath), { recursive: true });
-  // A provider key entered through the interface is kept in a file only the
-  // runtime's own user can read. It is never logged or sent back to a client.
-  const secretsPath = join(dirname(dbPath), 'secrets.json');
-  const secrets: Record<string, string> = existsSync(secretsPath) ? JSON.parse(readFileSync(secretsPath, 'utf8')) : {};
-  const openaiKey = () => secrets.openai ?? process.env.OPENAI_API_KEY;
-  const openaiBase = (process.env.OPENAI_BASE_URL ?? 'https://api.openai.com/v1').replace(/\/+$/, '');
-  const needsKey = () => !opts.providers && !openaiKey();
-
-  const rt = createRuntime({
-    dbPath,
-    providers: opts.providers ?? [openaiProvider({ apiKey: openaiKey, baseUrl: openaiBase })],
+  const dbPath = opts.dbPath ?? process.env.TRANCE_DB ?? join(ROOT, 'data', 'trance.db');
+  const trance = createTrance({
+    platform: nodePlatform({ dbPath }),
+    providers: opts.providers,
     models: opts.models ?? JSON.parse(readFileSync(process.env.TRANCE_MODELS ?? join(ROOT, 'config', 'models.json'), 'utf8')),
+    openai: { apiKey: () => process.env.OPENAI_API_KEY, baseUrl: process.env.OPENAI_BASE_URL },
   });
-  registerCore(rt);
-  registerAuthoring(rt);
-  loadGenerated(rt);
-  const session = new Session(rt);
+  const { rt, session } = trance;
   const webDir = opts.webDir ?? join(ROOT, 'web', 'dist');
 
   // The environment holds a camera, a microphone and a paid model account, so
@@ -216,128 +198,34 @@ export async function startServer(opts: ServerOptions = {}): Promise<Running> {
     res.end(readFileSync(file));
   });
 
-  const clients = new Set<WebSocket>();
+  const sockets = new Set<WebSocket>();
   const wss = new WebSocketServer({
     server,
     path: '/ws',
     maxPayload: 32 * 1024 * 1024,
     verifyClient: ({ req }: { req: IncomingMessage }) => sameOrigin(req) && authorised(req),
   });
-  const send = (ws: WebSocket, msg: unknown) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(msg));
-  const publish = (e: Event) => {
-    if (PRIVATE.has(e.type)) return;
-    for (const ws of clients) send(ws, { type: 'event', event: e });
-  };
-  rt.log.subscribe(publish);
-
-  // A capability that needs a sensor reading asks the interface for exactly one.
-  const waiting = new Map<string, { resolve: (f: SensorFrame) => void; reject: (e: Error) => void }>();
-  rt.sensors.attach((kind: SensorKind, signal: AbortSignal) => {
-    const ws = [...clients].at(-1);
-    if (!ws) return Promise.reject(new Error(`no interface is connected to provide the ${kind}`));
-    const requestId = randomUUID();
-    return new Promise<SensorFrame>((resolveFrame, reject) => {
-      waiting.set(requestId, { resolve: resolveFrame, reject });
-      signal.addEventListener('abort', () => waiting.delete(requestId), { once: true });
-      send(ws, { type: 'sensor.request', requestId, sensor: kind });
-    }).finally(() => waiting.delete(requestId));
-  });
-
   wss.on('connection', (ws) => {
-    clients.add(ws);
-    ws.on('close', () => clients.delete(ws));
-    // Everything the interface needs to redraw itself comes from the store.
-    send(ws, {
-      type: 'hello',
-      voice: session.voice,
-      needsKey: needsKey(),
-      surfaces: rt.surfaces
-        .list()
-        .map((s) => ({ id: s.id, title: s.title, messages: surfaceMessages(s), styles: surfaceStyles(s) })),
-      events: rt.log
-        .query()
-        .filter((e) => !PRIVATE.has(e.type) && !e.type.startsWith('surface.') && e.type !== 'speech.ready')
-        .slice(-400),
-      approvals: rt.scheduler.pendingApprovals(),
-    });
-
-    ws.on('message', (raw) => {
-      let msg: any;
-      try {
-        msg = JSON.parse(String(raw));
-      } catch {
-        return;
-      }
-      try {
-        switch (msg.type) {
-          case 'utterance':
-            if (typeof msg.text === 'string' && msg.text.trim()) void session.utterance(msg.text.trim());
-            break;
-          case 'audio':
-            void session.audio(Buffer.from(String(msg.data), 'base64'), String(msg.mime));
-            break;
-          case 'action':
-            session.action(String(msg.name), msg.context ?? {});
-            break;
-          case 'data':
-            if (msg.value && typeof msg.value === 'object' && !Array.isArray(msg.value)) {
-              rt.surfaces.saveUserData(String(msg.surfaceId), msg.value);
-            }
-            break;
-          case 'provider_key': {
-            const key = String(msg.key ?? '').trim();
-            if (msg.provider !== 'openai' || !/^[\w-]{20,300}$/.test(key)) {
-              send(ws, { type: 'provider_key.result', ok: false, message: 'That does not look like an API key.' });
-              break;
-            }
-            // Check the key before keeping it.
-            void fetch(`${openaiBase}/models`, { headers: { Authorization: `Bearer ${key}` } })
-              .then((res) => {
-                if (!res.ok) {
-                  return send(ws, { type: 'provider_key.result', ok: false, message: 'OpenAI did not accept that key.' });
-                }
-                secrets.openai = key;
-                writeFileSync(secretsPath, JSON.stringify(secrets), { mode: 0o600 });
-                rt.log.append({ type: 'provider.key_set', actor: 'user', data: { provider: 'openai' } });
-                send(ws, { type: 'provider_key.result', ok: true });
-              })
-              .catch(() =>
-                send(ws, { type: 'provider_key.result', ok: false, message: 'OpenAI could not be reached to check the key.' }),
-              );
-            break;
+    sockets.add(ws);
+    ws.on('close', () => sockets.delete(ws));
+    const transport: Transport = {
+      send: (msg) => void (ws.readyState === ws.OPEN && ws.send(JSON.stringify(msg))),
+      onMessage: (fn) =>
+        void ws.on('message', (raw) => {
+          try {
+            fn(JSON.parse(String(raw)));
+          } catch {
+            // Not JSON: ignored.
           }
-          case 'approval':
-            rt.scheduler.resolveApproval(String(msg.planId), String(msg.nodeId), !!msg.allow, {
-              remember: !!msg.remember,
-            });
-            break;
-          case 'stop':
-            if (msg.planId) session.stop(String(msg.planId));
-            else session.stopAll('stopped by the user');
-            break;
-          case 'voice':
-            session.voice = !!msg.on;
-            rt.log.append({ type: 'voice.changed', actor: 'user', data: { on: session.voice } });
-            break;
-          case 'sensor.frame': {
-            const w = waiting.get(String(msg.requestId));
-            if (!w) break;
-            if (msg.error) w.reject(new Error(String(msg.error)));
-            else if (!/^image\/(png|jpeg|webp)$/.test(String(msg.mime))) w.reject(new Error('the interface sent an unsupported image type'));
-            else w.resolve({ data: Buffer.from(String(msg.data), 'base64'), mime: String(msg.mime) });
-            break;
-          }
-        }
-      } catch (e) {
-        rt.log.append({ type: 'error', data: { message: (e as Error).message } });
-      }
-    });
+        }),
+      onClose: (fn) => void ws.on('close', fn),
+    };
+    trance.connect(transport);
   });
 
   await new Promise<void>((ready) => server.listen(opts.port ?? 4747, opts.host ?? process.env.HOST ?? '127.0.0.1', ready));
   const port = (server.address() as { port: number }).port;
-  session.resume();
-  rt.startTriggers();
+  trance.start();
 
   return {
     accessPath: `/?key=${accessKey}`,
@@ -347,9 +235,9 @@ export async function startServer(opts: ServerOptions = {}): Promise<Running> {
     port,
     close: () =>
       new Promise<void>((done) => {
-        for (const ws of clients) ws.terminate();
+        for (const ws of sockets) ws.terminate();
         wss.close();
-        server.close(() => (rt.close(), done()));
+        server.close(() => (trance.close(), done()));
       }),
   };
 }

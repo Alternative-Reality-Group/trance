@@ -1,16 +1,17 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Manifest } from '../src/kernel/registry';
-import { type Runtime, type RuntimeOptions, createRuntime } from '../src/kernel/runtime';
-import { sleep } from '../src/kernel/util';
+import type { Manifest } from '../src/core/kernel/registry';
+import { type Runtime, type RuntimeOptions, createRuntime } from '../src/core/kernel/runtime';
+import { nodePlatform } from '../src/platforms/node';
+import { sleep } from '../src/core/kernel/util';
 
 export function tempDb(): string {
   return join(mkdtempSync(join(tmpdir(), 'trance-')), 'env.db');
 }
 
 export function boot(dbPath = tempDb(), opts: Partial<RuntimeOptions> = {}): Runtime & { dbPath: string } {
-  return { ...createRuntime({ dbPath, ...opts }), dbPath };
+  return { ...createRuntime({ platform: nodePlatform({ dbPath }), ...opts }), dbPath };
 }
 
 export function manifest(name: string, over: Partial<Manifest> = {}): Manifest {

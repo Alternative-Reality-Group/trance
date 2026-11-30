@@ -1,4 +1,4 @@
-import { type DB, now } from './store';
+import { type DB, type SqlValue, now } from './store';
 
 /** Who caused an event. The model can propose; only the runtime and user act. */
 export type Actor = 'user' | 'model' | 'runtime' | `capability:${string}`;
@@ -82,7 +82,7 @@ export class EventLog {
 
   query(q: EventQuery = {}): Event[] {
     const where: string[] = [];
-    const args: unknown[] = [];
+    const args: SqlValue[] = [];
     if (q.planId !== undefined) (where.push('plan_id = ?'), args.push(q.planId));
     if (q.type !== undefined) (where.push('type = ?'), args.push(q.type));
     if (q.afterId !== undefined) (where.push('id > ?'), args.push(q.afterId));

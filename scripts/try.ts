@@ -7,7 +7,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startServer } from '../src/server';
+import { startServer } from '../src/platforms/node/server';
 
 async function main() {
   const s = await startServer({ dbPath: process.env.DB ?? join(mkdtempSync(join(tmpdir(), 'try-')), 'env.db'), port: 0 });

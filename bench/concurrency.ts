@@ -8,12 +8,13 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { planMetrics } from '../src/kernel/metrics';
-import { createRuntime } from '../src/kernel/runtime';
-import type { Plan } from '../src/kernel/scheduler';
-import { sleep } from '../src/kernel/util';
+import { planMetrics } from '../src/core/kernel/metrics';
+import { createRuntime } from '../src/core/kernel/runtime';
+import { nodePlatform } from '../src/platforms/node';
+import type { Plan } from '../src/core/kernel/scheduler';
+import { sleep } from '../src/core/kernel/util';
 
-const rt = createRuntime({ dbPath: join(mkdtempSync(join(tmpdir(), 'trance-bench-')), 'env.db') });
+const rt = createRuntime({ platform: nodePlatform({ dbPath: join(mkdtempSync(join(tmpdir(), 'trance-bench-')), 'trance.db') }) });
 rt.registry.register(
   {
     name: 'sim.work',

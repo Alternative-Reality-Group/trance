@@ -1,5 +1,5 @@
-import { Ajv, type ValidateFunction } from 'ajv';
 import type { EventLog } from './events';
+import { type CompiledSchema, type JsonSchema, compileSchema } from './schema';
 import { type DB, now } from './store';
 
 /**
@@ -9,7 +9,7 @@ import { type DB, now } from './store';
  */
 export type Tier = 'builtin' | 'composite' | 'generated';
 
-export type JsonSchema = Record<string, unknown>;
+export type { JsonSchema };
 
 export interface Manifest {
   /** Dotted lowercase name, e.g. `collection.insert`. */
@@ -53,14 +53,13 @@ export interface Capability<S = unknown> {
 
 interface Entry<S> extends Capability<S> {
   transient: boolean;
-  checkIn: ValidateFunction;
-  checkOut: ValidateFunction;
+  checkIn: CompiledSchema;
+  checkOut: CompiledSchema;
 }
 
 const NAME = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/;
 
 export class Registry<S = unknown> {
-  private ajv = new Ajv({ allErrors: true, strict: false, logger: false });
   private entries = new Map<string, Entry<S>>();
 
   constructor(
@@ -80,10 +79,10 @@ export class Registry<S = unknown> {
     if (existing && existing.manifest.tier === 'builtin' && manifest.tier !== 'builtin') {
       throw new Error(`"${manifest.name}" is built in and cannot be replaced by a ${manifest.tier} capability`);
     }
-    let checkIn: ValidateFunction, checkOut: ValidateFunction;
+    let checkIn: CompiledSchema, checkOut: CompiledSchema;
     try {
-      checkIn = this.ajv.compile(manifest.input);
-      checkOut = this.ajv.compile(manifest.output);
+      checkIn = compileSchema(manifest.input);
+      checkOut = compileSchema(manifest.output);
     } catch (e) {
       throw new Error(`"${manifest.name}" has an invalid schema: ${(e as Error).message}`);
     }
@@ -141,9 +140,8 @@ export class Registry<S = unknown> {
     return this.check(this.entries.get(name)?.checkOut, value);
   }
 
-  private check(fn: ValidateFunction | undefined, value: unknown): string | null {
-    if (!fn) return 'unknown capability';
-    if (fn(value)) return null;
-    return this.ajv.errorsText(fn.errors, { dataVar: 'value' });
+  private check(schema: CompiledSchema | undefined, value: unknown): string | null {
+    if (!schema) return 'unknown capability';
+    return schema.check(value);
   }
 }

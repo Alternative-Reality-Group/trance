@@ -8,7 +8,7 @@ import { mkdtempSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startServer } from '../src/server';
+import { startServer } from '../src/platforms/node/server';
 
 // Playwright is expected to be installed globally (it is not a project dependency).
 const { chromium, devices } = createRequire(import.meta.url)('playwright') as any;

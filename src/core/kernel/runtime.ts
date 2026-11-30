@@ -1,8 +1,10 @@
-import { dirname, join } from 'node:path';
+import { type Platform, type SecretStore, databaseSecrets } from '../platform';
 import { EventLog } from './events';
 import { ModelRouter, type Provider, type RouterConfig } from './models';
 import { Policy } from './policy';
+import type { Egress } from './net';
 import { Registry } from './registry';
+import { type SandboxRunner, quickjsRunner } from './sandbox';
 import { Scheduler } from './scheduler';
 import { type DB, openStore } from './store';
 import { Surfaces } from './surfaces';
@@ -21,8 +23,8 @@ export interface Services {
 }
 
 export interface RuntimeOptions {
-  /** SQLite file. Everything the environment remembers lives here or beside it. */
-  dbPath: string;
+  /** What the runtime needs from the device it runs on. */
+  platform: Platform;
   providers?: Provider[];
   models?: RouterConfig;
   /** Concurrency limit per resource pool named in capability manifests. */
@@ -30,6 +32,12 @@ export interface RuntimeOptions {
 }
 
 export interface Runtime extends Services {
+  platform: Platform;
+  secrets: SecretStore;
+  /** How generated code's network requests leave this device. Undefined means the standard fetch. */
+  egress?: Egress;
+  /** The engine that runs generated code on this platform. */
+  sandbox: SandboxRunner;
   registry: Registry<Services>;
   policy: Policy;
   scheduler: Scheduler<Services>;
@@ -40,7 +48,8 @@ export interface Runtime extends Services {
 }
 
 export function createRuntime(opts: RuntimeOptions): Runtime {
-  const db = openStore(opts.dbPath);
+  const { platform } = opts;
+  const db = openStore(platform.sql);
   const log = new EventLog(db);
   const registry = new Registry<Services>(db, log);
   const policy = new Policy(db, log);
@@ -50,7 +59,7 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
     log,
     models,
     surfaces: new Surfaces(db, log, (name) => registry.get(name) !== undefined),
-    blobs: new Blobs(db, join(dirname(opts.dbPath), 'blobs')),
+    blobs: new Blobs(db),
     facts: new Facts(db, log),
     sensors: new Sensors(),
   };
@@ -71,9 +80,13 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
       const result = await run.done;
       if (result.status === 'failed') throw new Error(Object.values(result.errors).join('; '));
     });
-  log.append({ type: 'runtime.started' });
+  log.append({ type: 'runtime.started', data: { platform: platform.name } });
   return {
     ...services,
+    platform,
+    secrets: (platform.secrets ?? databaseSecrets)(db),
+    egress: platform.egress,
+    sandbox: platform.sandbox ?? quickjsRunner,
     registry,
     policy,
     scheduler,

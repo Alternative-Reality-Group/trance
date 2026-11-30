@@ -43,18 +43,18 @@ export interface Route {
 export interface TextInput {
   system?: string;
   prompt: string;
-  images?: Array<{ data: Buffer; mime: string }>;
+  images?: Array<{ data: Uint8Array; mime: string }>;
   /** Ask for a single JSON object as the reply. */
   json?: boolean;
 }
 
 /** Payload for `transcribe`. Output is the transcript string. */
 export interface AudioInput {
-  audio: Buffer;
+  audio: Uint8Array;
   mime: string;
 }
 
-/** Payload for `speak`. Output is `{ audio: Buffer, mime: string }`. */
+/** Payload for `speak`. Output is `{ audio: Uint8Array, mime: string }`. */
 export interface SpeakInput {
   text: string;
 }

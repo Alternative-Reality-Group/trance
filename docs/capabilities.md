@@ -52,7 +52,7 @@ never hands the camera to generated code.
 
 ## Writing a built-in capability
 
-Add an entry to `src/capabilities/core.ts` (or a new file registered from `src/server.ts`):
+Add an entry to `src/core/capabilities/core.ts` (or a new file registered from `createTrance` in `src/core/host.ts`):
 
 ```ts
 [

@@ -7,7 +7,17 @@
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   },
-  "include": ["src", "test", "bench", "scripts"]
+  "include": [
+    "src",
+    "test",
+    "bench",
+    "scripts"
+  ],
+  "exclude": [
+    "src/platforms/web"
+  ]
 }

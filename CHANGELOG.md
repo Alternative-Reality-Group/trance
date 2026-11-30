@@ -18,3 +18,15 @@ First public release of the runtime.
 - Security: access key for every device other than the local machine, Origin checks on WebSocket
   connections, loopback host-name check against DNS rebinding, a strict Content Security Policy,
   connect-time private-address checks for sandboxed network access, and safe serving of stored blobs.
+
+### Portable runtime
+
+- The runtime is split into a portable core (`src/core`, web-standard APIs only) and platforms. A test
+  and a Web-Worker-only typecheck keep the core free of Node and DOM dependencies.
+- New `Platform` contract: synchronous SQLite, network egress, secrets and sandbox engine.
+- New transport-neutral client protocol (`createTrance`, `Transport`), used over WebSockets and `postMessage`.
+- Node platform on built-in `node:sqlite`: no native add-ons to compile.
+- Web platform: the whole runtime in a browser tab, with SQLite on OPFS and no server (`npm run build:standalone`).
+- Schema validation without code generation (`@cfworker/json-schema`), so it works where `eval` is forbidden.
+- QuickJS loaded from its single-file build, so there is no WebAssembly file to locate on any platform.
+- Blobs are stored in the database; ids, hashing and base64 use no platform APIs.
