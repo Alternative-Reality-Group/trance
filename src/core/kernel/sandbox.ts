@@ -145,6 +145,26 @@ if (typeof __storeGet === 'function') {
 }
 `;
 
+/**
+ * The script every engine evaluates: the host-object prelude, then either the
+ * capability's code and a call to its `run`, or a test expression. It evaluates
+ * to a promise of the result as a JSON string. Engines must define, as globals,
+ * `__log(message)`, `__inputJson` and, when granted, `__fetch(url, initJson)`
+ * returning a promise of a JSON string, `__call(name, argsJson)` returning a JSON
+ * string `{value}` or `{error}`, `__callNames` (a JSON array), `__storeGet(key)`,
+ * `__storeSet(key, valueJson)`, and `__outputJson` for expressions.
+ */
+export function sandboxSource(req: Pick<SandboxRequest, 'code' | 'expression'>): string {
+  const body = req.expression
+    ? `const input = JSON.parse(__inputJson); const output = JSON.parse(__outputJson);
+       return JSON.stringify(Boolean(${req.expression.source}));`
+    : `${req.code}
+       if (typeof run !== 'function') throw new Error('the code does not define a function named run');
+       const __out = await run(JSON.parse(__inputJson), host);
+       return JSON.stringify(__out === undefined ? null : __out);`;
+  return `${PRELUDE}\n(async () => {\n${body}\n})()`;
+}
+
 /** The default engine: QuickJS compiled to WebAssembly, with a fresh runtime for every call. */
 export const quickjsRunner: SandboxRunner = async (req) => {
   // A separate runtime per call: nothing one capability does to its runtime,
@@ -226,16 +246,9 @@ export const quickjsRunner: SandboxRunner = async (req) => {
     }
     setString('__inputJson', JSON.stringify(req.input ?? null));
 
-    const body = req.expression
-      ? `const input = JSON.parse(__inputJson); const output = JSON.parse(__outputJson);
-         return JSON.stringify(Boolean(${req.expression.source}));`
-      : `${req.code}
-         if (typeof run !== 'function') throw new Error('the code does not define a function named run');
-         const __out = await run(JSON.parse(__inputJson), host);
-         return JSON.stringify(__out === undefined ? null : __out);`;
     if (req.expression) setString('__outputJson', JSON.stringify(req.expression.output ?? null));
 
-    const evaluated = vm.evalCode(`${PRELUDE}\n(async () => {\n${body}\n})()`, 'capability.js');
+    const evaluated = vm.evalCode(sandboxSource(req), 'capability.js');
     if (evaluated.error) {
       const err = vm.dump(evaluated.error);
       evaluated.error.dispose();

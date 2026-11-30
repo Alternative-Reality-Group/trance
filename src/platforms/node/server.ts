@@ -73,6 +73,8 @@ export interface ServerOptions {
   requireKey?: boolean;
   providers?: Provider[];
   models?: RouterConfig;
+  /** Register a host's own capabilities before the runtime starts. See `TranceOptions.extend`. */
+  extend?: (rt: Runtime) => void;
   webDir?: string;
 }
 
@@ -91,6 +93,7 @@ export async function startServer(opts: ServerOptions = {}): Promise<Running> {
   const trance = createTrance({
     platform: nodePlatform({ dbPath }),
     providers: opts.providers,
+    extend: opts.extend,
     models: opts.models ?? JSON.parse(readFileSync(process.env.TRANCE_MODELS ?? join(ROOT, 'config', 'models.json'), 'utf8')),
     openai: { apiKey: () => process.env.OPENAI_API_KEY, baseUrl: process.env.OPENAI_BASE_URL },
   });

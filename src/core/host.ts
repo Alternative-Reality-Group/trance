@@ -67,6 +67,12 @@ export interface TranceOptions {
   models: RouterConfig;
   /** Model providers. Defaults to one OpenAI-compatible provider configured by `openai`. */
   providers?: Provider[];
+  /**
+   * Add a host's own capabilities, providers' extras or event listeners before
+   * the runtime starts. Runs after the built-in capabilities are registered and
+   * before generated ones are loaded, so generated code can never shadow them.
+   */
+  extend?: (rt: Runtime) => void;
   openai?: {
     /** Used when no key has been entered through the interface. */
     apiKey?: () => string | undefined;
@@ -108,6 +114,7 @@ export function createTrance(opts: TranceOptions): Trance {
   rtRef = rt;
   registerCore(rt);
   registerAuthoring(rt);
+  opts.extend?.(rt);
   loadGenerated(rt);
   const session = new Session(rt);
   const needsKey = () => !opts.providers && !openaiKey();

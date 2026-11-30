@@ -137,6 +137,8 @@ The runtime is split into a **portable core** and **platforms**:
 |---|---|---|---|---|
 | Node (`src/platforms/node`) | Servers, desktop shells, command line | `node:sqlite` | HTTPS with private-address checks as each connection is made | QuickJS (WebAssembly) |
 | Web (`src/platforms/web`) | Any modern browser, in a Web Worker | SQLite (WebAssembly) on OPFS | `fetch` | QuickJS (WebAssembly) |
+| Swift (`native/swift`, prototype) | iOS and macOS apps, in JavaScriptCore | System SQLite | `URLSession` with address checks | A separate JavaScriptCore VM |
+| Kotlin (`native/kotlin`, prototype) | JVM apps, in GraalJS; Android with another engine | SQLite (JDBC) | `java.net.http` with address checks | A separate GraalJS context |
 
 Porting to another client (iOS, Android, an edge runtime, embedding in another product) means writing a
 platform and, optionally, a native renderer, not porting the runtime. See [docs/porting.md](docs/porting.md).
@@ -168,6 +170,8 @@ For the interface with hot reload, run `npm start` in one terminal and `npx vite
 | `src/core/platform.ts` | The `Platform` contract |
 | `src/platforms/node` | Node platform and the HTTP/WebSocket server with access control |
 | `src/platforms/web` | Web platform and the Web Worker entry point |
+| `src/platforms/native` | Shared bridge for native apps: web APIs for bare engines, and the native contract |
+| `native/` | Native hosts: Swift (`TranceKit`, root `Package.swift`) and Kotlin, and the shared bundle |
 | `web` | The interface: renders surfaces, shows live plans, owns microphone and camera |
 | `test` | Unit and integration tests |
 

@@ -56,10 +56,21 @@ interface Platform {
 
 The two reference platforms are `src/platforms/node` and `src/platforms/web`, each under 150 lines.
 
+## Native apps: the shared bridge
+
+Working prototypes for Swift (JavaScriptCore) and Kotlin (GraalJS) are in [`native/`](../native/README.md).
+They share everything but a thin host:
+
+- `src/platforms/native/prelude.ts` supplies the web APIs a bare engine lacks, on top of native functions.
+- `src/platforms/native/bridge.ts` builds the `Platform`, the sandbox runner and the transport from them.
+- `src/platforms/native/contract.ts` is the complete list of functions a host implements, as strings and numbers.
+- `npm run build:native` bundles all of it into `native/bundle/trance-native.js`, which both hosts load.
+- `test/native-bridge.test.ts` runs the bundle in a bare JavaScript context against a reference host.
+
 ## Example: an iPhone app
 
-**Recommended: JavaScriptCore with a Swift platform layer.** Bundle `src/core` into one script and run it in
-a `JSContext`. Swift provides:
+**Recommended: JavaScriptCore with a Swift host** (prototype: `native/swift`, package `TranceKit`). The app
+loads `native/bundle/trance-native.js` into a `JSContext`. Swift provides:
 
 | Contract | Swift |
 |---|---|
