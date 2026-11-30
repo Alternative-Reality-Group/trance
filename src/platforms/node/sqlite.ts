@@ -1,4 +1,5 @@
-import { DatabaseSync } from 'node:sqlite';
+import { createRequire } from 'node:module';
+import type { DatabaseSync as DatabaseSyncType } from 'node:sqlite';
 import type { SqlDatabase } from '../../core/kernel/store';
 
 // node:sqlite works and is stable in use, but Node still labels it experimental
@@ -9,6 +10,9 @@ process.emitWarning = ((warning: string | Error, ...rest: any[]) => {
   if (/SQLite is an experimental feature/.test(text)) return;
   return (emit as any).call(process, warning, ...rest);
 }) as typeof process.emitWarning;
+
+// Loaded after the filter above is in place: a static import would load it, and warn, first.
+const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as { DatabaseSync: typeof DatabaseSyncType };
 
 /** SQLite through Node's built-in module: no native add-on to compile or download. */
 export function nodeSqlite(path: string): SqlDatabase {
